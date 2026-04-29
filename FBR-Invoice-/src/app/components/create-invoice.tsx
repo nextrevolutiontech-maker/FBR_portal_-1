@@ -1,6 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Trash2, Save, Send, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "./ui/alert-dialog";
 
 interface InvoiceItem {
   id: string;
@@ -25,8 +36,8 @@ export function CreateInvoice() {
   const [buyerProvince, setBuyerProvince] = useState('Punjab');
 
   // Invoice Details
-  const [invoiceType, setInvoiceType] = useState('Tax Invoice');
-  const [saleType, setSaleType] = useState('Local');
+  const [invoiceType, setInvoiceType] = useState('standard');
+  const [saleType, setSaleType] = useState('taxable');
   const [paymentMode, setPaymentMode] = useState('Cash');
   const [availableProducts, setAvailableProducts] = useState<any[]>([]);
 
@@ -113,11 +124,12 @@ export function CreateInvoice() {
   };
 
   const handleSaveDraft = () => {
-    alert('Invoice saved as draft');
+    toast.success('Invoice saved as draft');
   };
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isConfirmDialogOpen, setIsConfirmDialogOpen] = useState(false);
 
   const handleSubmitToFBR = async () => {
     setIsSubmitting(true);
@@ -126,8 +138,8 @@ export function CreateInvoice() {
     const payload = {
       invoice_number: `INV-${Date.now()}`, // Fallback if not provided
       invoice_date: new Date().toISOString().split('T')[0],
-      invoice_type: invoiceType === 'Tax Invoice' ? 'standard' : 'standard', // Mapping logic
-      sale_type: saleType === 'Local' ? 'taxable' : 'taxable',
+      invoice_type: invoiceType,
+      sale_type: saleType,
       buyer_name: buyerName,
       buyer_strn: buyerSTRN || (buyerType === 'Registered' ? '' : '9999997'),
       buyer_type: buyerType.toLowerCase(),
@@ -164,7 +176,7 @@ export function CreateInvoice() {
         throw new Error(errorData.message || 'Failed to submit invoice');
       }
 
-      alert('Invoice submitted to FBR successfully');
+      toast.success('Invoice submitted to FBR successfully');
       navigate('/invoices');
     } catch (err: any) {
       setSubmitError(err.message || 'Submission failed');
@@ -176,6 +188,23 @@ export function CreateInvoice() {
 
   return (
     <div className="max-w-[1400px]">
+      {/* Submit Confirmation Dialog */}
+      <AlertDialog open={isConfirmDialogOpen} onOpenChange={setIsConfirmDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Submit to FBR</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to save and submit this invoice to FBR? Once submitted, it cannot be edited.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleSubmitToFBR} className="bg-primary hover:bg-primary/90">
+              Confirm & Submit
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <div className="mb-6">
         <h1 className="text-xl lg:text-2xl text-slate-900 mb-1">Create Sales Tax Invoice</h1>
         <p className="text-sm text-slate-600">FBR Digital Invoice Generation</p>
@@ -387,9 +416,9 @@ export function CreateInvoice() {
                 onChange={(e) => setInvoiceType(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 rounded-sm text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
               >
-                <option>Tax Invoice</option>
-                <option>Commercial Invoice</option>
-                <option>Export Invoice</option>
+                <option value="standard">Tax Invoice (Standard)</option>
+                <option value="return">Return (Credit Note)</option>
+                <option value="debit_note">Debit Note</option>
               </select>
             </div>
             <div>
@@ -399,9 +428,9 @@ export function CreateInvoice() {
                 onChange={(e) => setSaleType(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 rounded-sm text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
               >
-                <option>Local</option>
-                <option>Inter-Provincial</option>
-                <option>Export</option>
+                <option value="taxable">Local (Taxable)</option>
+                <option value="exempt">Exempt</option>
+                <option value="zero_rated">Zero Rated</option>
               </select>
             </div>
           </div>
@@ -552,7 +581,7 @@ export function CreateInvoice() {
               Save as Draft
             </button>
             <button
-              onClick={handleSubmitToFBR}
+              onClick={() => setIsConfirmDialogOpen(true)}
               disabled={isSubmitting}
               className="flex items-center justify-center gap-2 px-5 py-2.5 bg-primary text-white rounded-sm hover:bg-primary/90 disabled:opacity-50"
             >

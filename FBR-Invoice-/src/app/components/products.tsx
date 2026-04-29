@@ -1,5 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { Package, Plus, Search, Trash2, Edit2, Loader2, X } from 'lucide-react';
+import { toast } from 'sonner';
+
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "./ui/alert-dialog";
 
 interface Product {
     id: number;
@@ -20,6 +32,8 @@ export function Products() {
     const [showModal, setShowModal] = useState(false);
     const [editingProduct, setEditingProduct] = useState<Product | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+    const [productToDelete, setProductToDelete] = useState<number | null>(null);
 
     // Form State
     const [form, setForm] = useState({
@@ -107,29 +121,39 @@ export function Products() {
 
             if (!response.ok) throw new Error('Failed to save product');
 
+            toast.success(editingProduct ? 'Product updated successfully' : 'Product saved successfully');
             await fetchProducts();
             setShowModal(false);
             resetForm();
         } catch (err) {
-            alert('Error saving product');
+            toast.error('Error saving product');
         } finally {
             setIsSubmitting(false);
         }
     };
 
-    const handleDelete = async (id: number) => {
-        if (!confirm('Are you sure you want to delete this product?')) return;
+    const handleDeleteClick = (id: number) => {
+        setProductToDelete(id);
+        setIsDeleteDialogOpen(true);
+    };
+
+    const confirmDelete = async () => {
+        if (productToDelete === null) return;
         try {
-            const response = await fetch(`http://localhost:3001/products/${id}`, {
+            const response = await fetch(`http://localhost:3001/products/${productToDelete}`, {
                 method: 'DELETE',
                 headers: {
                     'Authorization': `Bearer ${localStorage.getItem('token')}`,
                 },
             });
             if (!response.ok) throw new Error('Failed to delete');
-            setProducts(products.filter(p => p.id !== id));
+            setProducts(products.filter(p => p.id !== productToDelete));
+            toast.success('Product deleted successfully');
         } catch (err) {
-            alert('Error deleting product');
+            toast.error('Error deleting product');
+        } finally {
+            setIsDeleteDialogOpen(false);
+            setProductToDelete(null);
         }
     };
 
@@ -140,6 +164,24 @@ export function Products() {
 
     return (
         <div className="max-w-[1400px]">
+            {/* Delete Confirmation Dialog */}
+            <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Delete Product</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Are you sure you want to delete this product? This action cannot be undone.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel onClick={() => setProductToDelete(null)}>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={confirmDelete} className="bg-red-600 hover:bg-red-700">
+                            Delete
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900">Product Management</h1>
@@ -225,7 +267,7 @@ export function Products() {
                                                     <Edit2 className="w-4 h-4" />
                                                 </button>
                                                 <button
-                                                    onClick={() => handleDelete(product.id)}
+                                                    onClick={() => handleDeleteClick(product.id)}
                                                     className="p-1.5 text-slate-400 hover:text-red-600 transition-colors border border-transparent hover:border-red-200 rounded-sm"
                                                     title="Delete Product"
                                                 >

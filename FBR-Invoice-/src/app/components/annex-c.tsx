@@ -1,6 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { Download, FileSpreadsheet, AlertCircle, Loader2 } from 'lucide-react';
 
+import * as XLSX from 'xlsx';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
+
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "./ui/alert-dialog";
+
 interface AnnexCEntry {
     invoiceNumber: string;
     fbrInvoiceNumber: string;
@@ -19,6 +34,7 @@ export function AnnexC() {
     const [annexCData, setAnnexCData] = useState<AnnexCEntry[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [exportConfirmType, setExportConfirmType] = useState<'excel' | 'pdf' | null>(null);
 
     useEffect(() => {
         fetchReport();
@@ -78,16 +94,93 @@ export function AnnexC() {
 
     const totals = calculateTotals();
 
+    const executeExcelExport = () => {
+        const worksheet = XLSX.utils.json_to_sheet(annexCData.map(entry => ({
+            'Invoice No.': entry.invoiceNumber,
+            'FBR Invoice No.': entry.fbrInvoiceNumber,
+            'Date': new Date(entry.date).toLocaleDateString('en-PK'),
+            'Buyer Name': entry.buyerName,
+            'Buyer STRN': entry.buyerSTRN,
+            'Province': entry.province,
+            'Taxable Amount': entry.taxableAmount,
+            'Tax Amount': entry.taxAmount,
+            'Total Amount': entry.totalAmount,
+        })));
+
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, 'Annex-C');
+        XLSX.writeFile(workbook, `Annex-C_Report_${selectedMonth}.xlsx`);
+    };
+
+    const executePDFExport = () => {
+        const doc = new jsPDF('landscape');
+        doc.setFontSize(20);
+        doc.text('Al Aiza Enterprises - Annex-C Report', 14, 15);
+        doc.setFontSize(12);
+        doc.text(`Tax Period: ${selectedMonth}`, 14, 22);
+        doc.text(`Generated on: ${new Date().toLocaleString('en-PK')}`, 14, 28);
+
+        autoTable(doc, {
+            startY: 35,
+            head: [['Invoice No.', 'FBR Invoice No.', 'Date', 'Buyer Name', 'Buyer STRN', 'Province', 'Taxable Amt', 'Tax Amt', 'Total Amt']],
+            body: annexCData.map(entry => [
+                entry.invoiceNumber,
+                entry.fbrInvoiceNumber,
+                new Date(entry.date).toLocaleDateString('en-PK'),
+                entry.buyerName,
+                entry.buyerSTRN,
+                entry.province,
+                entry.taxableAmount.toLocaleString('en-PK', { minimumFractionDigits: 2 }),
+                entry.taxAmount.toLocaleString('en-PK', { minimumFractionDigits: 2 }),
+                entry.totalAmount.toLocaleString('en-PK', { minimumFractionDigits: 2 })
+            ]),
+            foot: [['TOTAL', '', '', '', '', '', 
+                totals.taxableAmount.toLocaleString('en-PK', { minimumFractionDigits: 2 }),
+                totals.taxAmount.toLocaleString('en-PK', { minimumFractionDigits: 2 }),
+                totals.totalAmount.toLocaleString('en-PK', { minimumFractionDigits: 2 })
+            ]],
+            theme: 'striped',
+            headStyles: { fillStyle: '#1e3a5f' },
+            footStyles: { fillStyle: '#f1f5f9', textColor: '#000000', fontStyle: 'bold' }
+        });
+
+        doc.save(`Annex-C_Report_${selectedMonth}.pdf`);
+    };
+
+    const handleConfirmExport = () => {
+        if (exportConfirmType === 'excel') executeExcelExport();
+        else if (exportConfirmType === 'pdf') executePDFExport();
+        setExportConfirmType(null);
+    };
+
     const handleExportExcel = () => {
-        alert('Exporting Annex-C to Excel...');
+        setExportConfirmType('excel');
     };
 
     const handleExportPDF = () => {
-        alert('Exporting Annex-C to PDF...');
+        setExportConfirmType('pdf');
     };
 
     return (
         <div className="max-w-[1600px]">
+            {/* Confirmation Dialog */}
+            <AlertDialog open={exportConfirmType !== null} onOpenChange={(open) => !open && setExportConfirmType(null)}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Confirm Export</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Are you sure you want to export the Annex-C report for {selectedMonth} as {exportConfirmType === 'excel' ? 'Excel' : 'PDF'}?
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={handleConfirmExport} className="bg-[#1e3a5f] hover:bg-[#2d5280]">
+                            Yes, Export
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
             <div className="mb-6">
                 <h1 className="text-xl lg:text-2xl text-slate-900 mb-1">Annex-C Report</h1>
                 <p className="text-sm text-slate-600">Auto-generated from FBR-validated invoices only</p>
@@ -130,7 +223,8 @@ export function AnnexC() {
                     <div className="flex gap-2">
                         <button
                             onClick={handleExportExcel}
-                            className="flex items-center gap-2 px-4 py-2 border border-slate-300 text-slate-700 text-sm rounded-sm hover:bg-slate-50"
+                            disabled={annexCData.length === 0 || isLoading}
+                            className="flex items-center gap-2 px-4 py-2 border border-slate-300 text-slate-700 text-sm rounded-sm hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <FileSpreadsheet className="w-4 h-4" />
                             <span className="hidden sm:inline">Export Excel</span>
@@ -138,7 +232,8 @@ export function AnnexC() {
                         </button>
                         <button
                             onClick={handleExportPDF}
-                            className="flex items-center gap-2 px-4 py-2 border border-slate-300 text-slate-700 text-sm rounded-sm hover:bg-slate-50"
+                            disabled={annexCData.length === 0 || isLoading}
+                            className="flex items-center gap-2 px-4 py-2 border border-slate-300 text-slate-700 text-sm rounded-sm hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <Download className="w-4 h-4" />
                             <span className="hidden sm:inline">Export PDF</span>

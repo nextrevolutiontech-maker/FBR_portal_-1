@@ -9,6 +9,7 @@ import { InvoicePreview } from './components/invoice-preview';
 import { FBRDetails } from './components/fbr-details';
 import { AnnexC } from './components/annex-c';
 import { Products } from './components/products';
+import { Toaster } from 'sonner';
 
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
@@ -50,6 +51,7 @@ function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </DashboardLayout>
+      <Toaster position="top-right" richColors />
     </Router>
   );
 }

@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Eye, Download, RefreshCw, CheckCircle2, AlertCircle, XCircle, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 interface Invoice {
   id: string;
@@ -15,6 +18,7 @@ export function InvoiceList() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   useEffect(() => {
     fetchInvoices();
@@ -82,11 +86,102 @@ export function InvoiceList() {
   };
 
   const handleRetrySubmission = (invoiceNumber: string) => {
-    alert(`Retrying FBR submission for ${invoiceNumber}`);
+    toast.info(`Retrying FBR submission for ${invoiceNumber}`);
   };
 
-  const handleDownloadPDF = (invoiceNumber: string) => {
-    alert(`Downloading PDF for ${invoiceNumber}`);
+  const handleDownloadPDF = async (invoice: Invoice) => {
+    try {
+      setDownloadingId(invoice.id);
+      toast.info(`Generating PDF for ${invoice.invoiceNumber}...`);
+
+      const response = await fetch(`http://localhost:3001/invoices/${invoice.id}`, {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('token')}`,
+        },
+      });
+
+      if (!response.ok) throw new Error('Failed to fetch invoice details');
+      const data = await response.json();
+
+      const doc = new jsPDF();
+      
+      // Header
+      doc.setFontSize(22);
+      doc.setTextColor(30, 58, 95); // #1e3a5f
+      doc.text('SALES TAX INVOICE', 105, 20, { align: 'center' });
+      
+      doc.setFontSize(10);
+      doc.setTextColor(100);
+      doc.text('FBR Digital Invoice System', 105, 26, { align: 'center' });
+
+      // Seller Info
+      doc.setFontSize(12);
+      doc.setTextColor(0);
+      doc.text('Al Aiza Enterprises', 14, 40);
+      doc.setFontSize(9);
+      doc.text('NTN: 1234567-8', 14, 45);
+      doc.text('STRN: 32-00-0000-000-00', 14, 50);
+      doc.text("Suite # 437, 4th Floor, Bhayani Shopping Centre, Block 'M',", 14, 55);
+      doc.text("North Nazimabad, Karachi.", 14, 60);
+
+      // Invoice Info
+      doc.setFontSize(10);
+      doc.text(`Invoice No: ${data.invoice_number}`, 140, 40);
+      doc.text(`FBR ID: ${data.fbr_invoice_id || 'Pending'}`, 140, 45);
+      doc.text(`Date: ${new Date(data.invoice_date).toLocaleDateString()}`, 140, 50);
+
+      // Buyer Info
+      doc.setDrawColor(200);
+      doc.line(14, 70, 196, 70);
+      doc.setFontSize(11);
+      doc.text('BUYER INFORMATION', 14, 80);
+      doc.setFontSize(10);
+      doc.text(`Name: ${data.buyer_name}`, 14, 86);
+      doc.text(`STRN: ${data.buyer_strn || 'N/A'}`, 14, 91);
+      doc.text(`Destination: ${data.destination_province}`, 14, 96);
+
+      // Table
+      autoTable(doc, {
+        startY: 105,
+        head: [['Description', 'HS Code', 'Qty', 'Unit', 'Rate', 'Amount']],
+        body: data.items.map((item: any) => [
+          item.product_name,
+          item.hs_code,
+          item.quantity,
+          item.uom,
+          Number(item.unit_price).toLocaleString(),
+          Number(item.value_excl_tax).toLocaleString()
+        ]),
+        theme: 'striped',
+        headStyles: { fillStyle: [30, 58, 95] },
+        styles: { fontSize: 9 }
+      });
+
+      const finalY = (doc as any).lastAutoTable.finalY || 150;
+
+      // Totals
+      doc.setFontSize(10);
+      doc.text(`Subtotal: PKR ${Number(data.subtotal).toLocaleString()}`, 140, finalY + 15);
+      doc.text(`Sales Tax: PKR ${Number(data.tax_amount).toLocaleString()}`, 140, finalY + 22);
+      doc.setFontSize(12);
+      doc.setFont('helvetica', 'bold');
+      doc.text(`Total: PKR ${Number(data.grand_total).toLocaleString()}`, 140, finalY + 30);
+
+      // Footer
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(150);
+      doc.text('This is a computer-generated invoice verified by FBR.', 14, 280);
+      doc.text(`Generated on ${new Date().toLocaleString()}`, 14, 285);
+
+      doc.save(`Invoice_${data.invoice_number}.pdf`);
+      toast.success('PDF downloaded successfully!');
+    } catch (err) {
+      toast.error('Failed to generate PDF');
+      console.error(err);
+    } finally {
+      setDownloadingId(null);
+    }
   };
 
   return (
@@ -183,11 +278,16 @@ export function InvoiceList() {
                           <Eye className="w-4 h-4" />
                         </Link>
                         <button
-                          onClick={() => handleDownloadPDF(invoice.invoiceNumber)}
-                          className="p-1.5 hover:bg-slate-100 rounded-sm text-slate-600"
+                          onClick={() => handleDownloadPDF(invoice)}
+                          disabled={downloadingId === invoice.id}
+                          className="p-1.5 hover:bg-slate-100 rounded-sm text-slate-600 disabled:opacity-50"
                           title="Download PDF"
                         >
-                          <Download className="w-4 h-4" />
+                          {downloadingId === invoice.id ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Download className="w-4 h-4" />
+                          )}
                         </button>
                         {invoice.fbrStatus === 'Failed' && (
                           <button
